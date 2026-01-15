@@ -16,6 +16,12 @@ const MAX_TOTAL_CONNECTIONS: usize = 50;
 /// Minimum reputation score before accepting messages
 const MIN_REPUTATION: i32 = -10;
 
+/// Buffer size for reading messages from peers
+const MESSAGE_BUFFER_SIZE: usize = 4096;
+
+/// Buffer size for large blockchain synchronization messages
+const SYNC_BUFFER_SIZE: usize = 65536;
+
 /// Messages that can be sent between peers
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum Message {
@@ -154,7 +160,7 @@ impl P2PNode {
                 .or_insert_with(|| Peer::new(addr));
         }
 
-        let mut buffer = vec![0u8; 4096];
+        let mut buffer = vec![0u8; MESSAGE_BUFFER_SIZE];
         
         loop {
             let n = match socket.read(&mut buffer).await {
@@ -272,7 +278,7 @@ impl P2PNode {
                 None
             }
             Message::NewBlock(block) => {
-                // Validate new block
+                // Validate and add new block atomically
                 let mut chain = blockchain.write().await;
                 let latest = chain.latest_block();
                 
@@ -280,6 +286,7 @@ impl P2PNode {
                    block.previous_hash == latest.hash &&
                    block.is_valid() {
                     chain.chain.push(block);
+                    drop(chain); // Release lock before modifying peers
                     println!("Added new block from peer {}", from);
                     
                     // Increase reputation for valid block
@@ -288,6 +295,7 @@ impl P2PNode {
                         peer.increase_reputation();
                     }
                 } else {
+                    drop(chain); // Release lock before modifying peers
                     println!("Rejected invalid block from peer {}", from);
                     // Decrease reputation for invalid block
                     let mut peers_map = peers.write().await;
@@ -329,7 +337,7 @@ impl P2PNode {
         stream.write_all(&msg_bytes).await?;
 
         // Read response
-        let mut buffer = vec![0u8; 65536];
+        let mut buffer = vec![0u8; SYNC_BUFFER_SIZE];
         let n = stream.read(&mut buffer).await?;
         
         if n > 0 {
