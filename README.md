@@ -1,5 +1,7 @@
 # P2P Blockchain Network
 
+[![Donate](https://img.shields.io/badge/Donate-PayPal-blue.svg)](https://paypal.me/vialyx)
+
 A mini blockchain implementation with P2P networking and security features, built as a learning project for Week 12 of the Rust/Security/Blockchain study plan.
 
 ## Features
